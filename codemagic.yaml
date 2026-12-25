@@ -15,7 +15,11 @@ workflows:
       - name: Install XcodeGen and generate project
         script: |
           brew install xcodegen
-          swift Tools/make-icon.swift ZipIt/Assets.xcassets/AppIcon.appiconset/AppIcon.png || true
+          swift Tools/make-icon.swift /tmp/AppIcon-raw.png || true
+          ICONDIR=ZipIt/Assets.xcassets/AppIcon.appiconset
+          sips -z 1024 1024 /tmp/AppIcon-raw.png --out $ICONDIR/AppIcon-1024.png >/dev/null || true
+          sips -z 180 180 /tmp/AppIcon-raw.png --out $ICONDIR/AppIcon-180.png >/dev/null || true
+          sips -z 120 120 /tmp/AppIcon-raw.png --out $ICONDIR/AppIcon-120.png >/dev/null || true
           xcodegen generate
       - name: Build unsigned app
         script: |

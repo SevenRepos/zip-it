@@ -14,6 +14,8 @@ struct ContentView: View {
     @State private var zipItemCount = 0
     @State private var activeSheet: ActiveSheet?
     @State private var errorMessage: String?
+    @State private var history: [URL] = []
+    @State private var zipName: String = ""
 
     enum ActiveSheet: Identifiable {
         case share(URL)
@@ -63,19 +65,27 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                     } else {
-                        Label(zipURL == nil ? "Pick & Zip" : "Zip Something Else",
-                              systemImage: "plus.circle.fill")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                        HStack(spacing: 10) {
+                            Image(systemName: "lock.fill")
+                            ScrambleLabel(text: zipURL == nil ? "PICK & ZIP" : "ZIP SOMETHING ELSE")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                     }
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
+                .flexGlow()
                 .disabled(isZipping)
+
+                if !history.isEmpty {
+                    historyList
+                }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
             .navigationTitle("Zip It")
+            .onAppear { history = ZipHistory.all() }
             .confirmationDialog("What are you zipping?", isPresented: $showSourcePicker, titleVisibility: .visible) {
                 Button("Files or Folders") { showFileImporter = true }
                 Button("Photos or Videos") { showPhotoPicker = true }
@@ -130,9 +140,11 @@ struct ContentView: View {
                     .font(.title2)
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(url.lastPathComponent)
+                    TextField("Name", text: $zipName)
                         .font(.headline)
-                        .lineLimit(1)
+                        .textFieldStyle(.plain)
+                        .autocorrectionDisabled()
+                        .onSubmit { applyRename() }
                     Text("\(zipItemCount) item\(zipItemCount == 1 ? "" : "s") · \(Zipper.formattedSize(Zipper.fileSize(of: url)))")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -166,6 +178,50 @@ struct ContentView: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
     }
 
+    private var historyList: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Recent zips")
+                .font(.headline)
+            ForEach(Array(history.prefix(5)), id: \.path) { item in
+                HStack(spacing: 12) {
+                    Image(systemName: "doc.zipper")
+                        .foregroundStyle(.tint)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.lastPathComponent)
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                        Text(Zipper.formattedSize(Zipper.fileSize(of: item)))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        activeSheet = .share(item)
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    Button(role: .destructive) {
+                        ZipHistory.delete(item)
+                        history = ZipHistory.all()
+                        if zipURL == item { zipURL = nil }
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                }
+                .padding(12)
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+            }
+        }
+    }
+
+    private func applyRename() {
+        guard let zipURL else { return }
+        let renamed = ZipHistory.rename(zipURL, to: zipName)
+        self.zipURL = renamed
+        zipName = renamed.deletingPathExtension().lastPathComponent
+        history = ZipHistory.all()
+    }
+
     private func zip(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         isZipping = true
@@ -175,10 +231,13 @@ struct ContentView: View {
                 let result = try await Task.detached(priority: .userInitiated) {
                     try Zipper.makeZip(from: urls, name: name)
                 }.value
-                zipURL = result
+                let stored = ZipHistory.store(result)
+                zipURL = stored
+                zipName = stored.deletingPathExtension().lastPathComponent
+                history = ZipHistory.all()
                 zipItemCount = urls.count
                 isZipping = false
-                activeSheet = .share(result)
+                activeSheet = .share(stored)
             } catch {
                 isZipping = false
                 errorMessage = error.localizedDescription

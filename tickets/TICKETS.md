@@ -26,6 +26,7 @@
 - [x] Picker types fix carried into the single importer
 - [x] Core tests on Linux (30 passing)
 - [x] Codemagic build green: 6b2dbebf77cce9893910fbf3, commit b2cd87d
+- [ ] Version label: that IPA reports 1.0 (1) because XcodeGen defaults won. Fixed in project.yml, shows from the next build.
 - Phone gate:
   - [ ] picker selects ipa, dylib, deb, cs, zip, folder, photo, video
   - [ ] each format: make it, unzip it, open the ZIP in Files and on desktop

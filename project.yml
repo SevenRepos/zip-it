@@ -19,6 +19,8 @@ targets:
       path: ZipIt/Info.plist
       properties:
         CFBundleDisplayName: Zip It
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -69,6 +71,8 @@ targets:
       path: ZipItShare/Info.plist
       properties:
         CFBundleDisplayName: Zip It
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSExtension:
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
           NSExtensionPointIdentifier: com.apple.share-services

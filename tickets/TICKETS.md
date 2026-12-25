@@ -19,13 +19,13 @@
   triggers a build) or start Codemagic until the fix batch is adequate —
   batch this with Claude's audit changes / next feature set, one build.
 
-## v1.2 (written, NOT built by Xcode, NOT phone verified)
+## v1.2 (written, Codemagic green, NOT phone verified)
 - [x] Shared core: ZIP, TAR.GZ, TAR.XZ, TAR, Apple Archive; unzip with safety checks
 - [x] Zip | Unzip switch, format menu, history for both, quick actions, Open in Zip It
 - [x] Share extension accepts anything; zip or unzip; loader rewritten
 - [x] Picker types fix carried into the single importer
 - [x] Core tests on Linux (30 passing)
-- [ ] Codemagic build green (first real compile of all UI and Apple-only code)
+- [x] Codemagic build green: 6b2dbebf77cce9893910fbf3, commit b2cd87d
 - Phone gate:
   - [ ] picker selects ipa, dylib, deb, cs, zip, folder, photo, video
   - [ ] each format: make it, unzip it, open the ZIP in Files and on desktop

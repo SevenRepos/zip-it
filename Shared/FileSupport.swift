@@ -179,16 +179,41 @@ enum Workspace {
         try? FileManager.default.removeItem(at: url)
     }
 
-    /// Removes leftovers from a crash or a killed extension.
+    /// Deletes picker copies. Anything that does not resolve to somewhere
+    /// inside `temporary` (originals, history) is left alone.
+    static func discardCopies(_ urls: [URL],
+                              inside temporary: URL = FileManager.default.temporaryDirectory) {
+        let root = temporary.resolvingSymlinksInPath().path + "/"
+        for url in urls where url.resolvingSymlinksInPath().path.hasPrefix(root) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Removes leftovers from a crash or a killed extension: our own folders,
+    /// and what the document picker left in "<bundle>-Inbox".
     static func sweep(olderThan age: TimeInterval = 24 * 60 * 60,
                       in directory: URL = FileManager.default.temporaryDirectory) {
         let fm = FileManager.default
-        let names = (try? fm.contentsOfDirectory(atPath: directory.path)) ?? []
-        for name in names where name.hasPrefix("ZipIt") {
-            let url = directory.appendingPathComponent(name)
-            let modified = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
-            if let modified, Date().timeIntervalSince(modified) > age {
+        func removeIfOld(_ url: URL) {
+            var newest = (try? fm.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+            #if canImport(Darwin)
+            // A fresh copy keeps the original's old date; use when it arrived.
+            if let added = (try? url.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate {
+                newest = max(added, newest ?? added)
+            }
+            #endif
+            if let newest, Date().timeIntervalSince(newest) > age {
                 try? fm.removeItem(at: url)
+            }
+        }
+        for name in (try? fm.contentsOfDirectory(atPath: directory.path)) ?? [] {
+            let url = directory.appendingPathComponent(name)
+            if name.hasPrefix("ZipIt") {
+                removeIfOld(url)
+            } else if name.hasSuffix("-Inbox") {
+                for child in (try? fm.contentsOfDirectory(atPath: url.path)) ?? [] {
+                    removeIfOld(url.appendingPathComponent(child))
+                }
             }
         }
     }

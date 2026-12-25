@@ -49,9 +49,13 @@ for this app; hold it in everything you add.
 - `SharedUI/` `FlexButton.swift` (bank accent), `SystemSheets.swift`
 - `ZipIt/` `ContentView.swift`, `AppModel.swift` (all main screen logic),
   `History.swift` (`Documents/Zips`, `Documents/Unzipped`),
-  `PickedMedia.swift` (file based photo loading), `QuickActions.swift`
+  `PickedMedia.swift` (file based photo loading), `QuickActions.swift`,
+  `FilePicker.swift` (copy-mode picker seam)
 - `ZipItShare/` `ShareViewController.swift` (host, App Group hack seam),
   `ShareModel.swift`, `ShareRootView.swift`, `AttachmentLoader.swift`
+- Unzip layout (owner's rule): the result folder always carries the
+  archive's base name; only a single top folder of that same name is used
+  directly. Collisions get -2.
 - `Tests/CoreTests/` Swift package for `Shared/` only, ignored by the iOS
   build: `swift test --package-path Tests/CoreTests` (Linux needs
   zlib1g-dev, liblzma-dev, zip, python3)
@@ -74,6 +78,10 @@ Open:
 1. **Share extension has no App Group** (removable hack): extension results
    live in temp, never reach main-app history. App Store version needs the
    group + shared container.
+   `ZipIt/FilePicker.swift` (removable hack): copy-mode document picker,
+   because open in place likely fails in a Feather re-signed app (cause not
+   proven). App Store day: back to `.fileImporter`, no temp copy. Copies are
+   deleted after each job and swept after a day.
 2. `AttachmentLoader` is untested against real source apps (Photos, Files,
    Safari, voice memos). Needs the phone.
 3. ZIP creation and Apple Archive (both directions) use Apple APIs that do

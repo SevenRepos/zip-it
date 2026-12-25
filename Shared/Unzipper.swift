@@ -84,10 +84,7 @@ enum Unzipper {
                 defer { Workspace.remove(work) }
                 let extraction = try Extraction(root: work.appendingPathComponent("root", isDirectory: true))
                 let name = archive.lastPathComponent
-                var folderName = Naming.baseName(name)
-                for suffix in [".tgz", ".txz"] where name.lowercased().hasSuffix(suffix) {
-                    folderName = String(name.dropLast(suffix.count))
-                }
+                let folderName = Naming.baseName(name)
                 var links = 0
 
                 let fileSize = FileInfo.size(of: url)
@@ -99,11 +96,11 @@ enum Unzipper {
                     try TarReader.extract(StreamReader(FileSource(url: url)), into: extraction, spaceAt: work)
                 case .gzip:
                     let open = { try InflateSource(FileSource(url: url), gzip: true) as ByteSource }
-                    try compressed(open, name: name, extraction: extraction, work: work, folderName: &folderName)
+                    try compressed(open, name: name, extraction: extraction, work: work)
                 case .xz:
                     #if canImport(Compression)
                     let open = { try XZSource(FileSource(url: url)) as ByteSource }
-                    try compressed(open, name: name, extraction: extraction, work: work, folderName: &folderName)
+                    try compressed(open, name: name, extraction: extraction, work: work)
                     #else
                     throw ArchiveError.unavailable("XZ")
                     #endif
@@ -130,7 +127,7 @@ enum Unzipper {
 
     /// A gz or xz stream is either a compressed tar or one compressed file.
     private static func compressed(_ open: () throws -> ByteSource, name: String, extraction: Extraction,
-                                   work: URL, folderName: inout String) throws {
+                                   work: URL) throws {
         let probe = try StreamReader(open()).readFully(512)
         let lower = name.lowercased()
         let looksTar = [".tar.gz", ".tgz", ".tar.xz", ".txz"].contains { lower.hasSuffix($0) }
@@ -140,7 +137,6 @@ enum Unzipper {
         }
         let split = Naming.split(name)
         let inner = ["gz", "xz"].contains(split.ext.lowercased()) ? split.base : split.base + " contents"
-        folderName = Naming.baseName(inner)
         var space = SpaceGuard(url: work)
         let source = try open()
         try extraction.addFile(inner, modified: nil) { sink in
@@ -182,22 +178,21 @@ enum Unzipper {
         return count
     }
 
-    /// Result layout: a folder named after the archive, unless the archive
-    /// already holds exactly one top level folder.
+    /// Result layout: the folder is always named after the archive. When the
+    /// archive holds exactly one top level folder of that same name it is
+    /// used directly (no Name/Name); any other content stays intact inside.
     static func place(_ root: URL, name: String, skipped: Int, in outputDirectory: URL) throws -> URL {
         let fm = FileManager.default
         let items = try fm.contentsOfDirectory(atPath: root.path)
         if items.isEmpty { throw skipped > 0 ? ArchiveError.nothingSafe : ArchiveError.emptyArchive }
 
         var source = root
-        var folderName = Naming.sanitize(name, fallback: "Unzipped")
-        if items.count == 1 {
+        let folderName = Naming.sanitize(name, fallback: "Unzipped")
+        if items.count == 1,
+           Naming.sanitize(items[0]).caseInsensitiveCompare(folderName) == .orderedSame {
             let only = root.appendingPathComponent(items[0])
             let type = (try? fm.attributesOfItem(atPath: only.path))?[.type] as? FileAttributeType
-            if type == .typeDirectory {
-                source = only
-                folderName = Naming.sanitize(items[0], fallback: folderName)
-            }
+            if type == .typeDirectory { source = only }
         }
         try Task.checkCancellation()
         try fm.createDirectory(at: outputDirectory, withIntermediateDirectories: true)

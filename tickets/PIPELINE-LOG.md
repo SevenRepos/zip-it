@@ -5,3 +5,4 @@
 - Phase 3 DESIGN gate: sources named above; one primary action per view; glass surfaces native.
 - 2026-12-24 v1.1 IPA delivered; Kai phone test found picker cannot select .ipa/.dylib/.cs. Ticket written, fix applied locally, push/build HELD per Kai: Codemagic minutes limited, batch until adequate.
 - 2026-12-25 v1.2 (build 3) written: Shared/ core, unzip, five formats, share extension UI. Core tests pass on Linux (30). Reviewed; Codemagic build 6b2dbebf77cce9893910fbf3 green on b2cd87d (first Xcode compile). Phone gate still open. Codemagic remains manual only.
+- 2026-12-25 v1.2.1 (build 4): picker Open did nothing on phone, switched to a copy-mode picker (likely cause, unproven). Unzip folder now always named after the archive. Core tests on Linux only; not built, not phone verified.

@@ -38,7 +38,7 @@ final class HostileTests: CoreTestCase {
         let zip = try extract(path("l.zip"))
         XCTAssertEqual(zip.skippedCount, 1)
         XCTAssertTrue(FileInfo.isDirectory(zip.folder))
-        XCTAssertEqual(try Data(contentsOf: zip.folder.appendingPathComponent("passwd")), Data("x".utf8))
+        XCTAssertEqual(try Data(contentsOf: zip.folder.appendingPathComponent("sym/passwd")), Data("x".utf8))
     }
 
     func testFileAndFolderNameClash() throws {
@@ -51,7 +51,7 @@ final class HostileTests: CoreTestCase {
             z.writestr('r/c', '2')
         """, [path("c.zip").path])
         let result = try extract(path("c.zip"))
-        XCTAssertEqual(Set(try snapshot(result.folder).keys), ["a", "a-2", "a-2/b", "c", "c-2"])
+        XCTAssertEqual(Set(try snapshot(result.folder).keys), ["r", "r/a", "r/a-2", "r/a-2/b", "r/c", "r/c-2"])
     }
 
     func testRemoveLinks() throws {

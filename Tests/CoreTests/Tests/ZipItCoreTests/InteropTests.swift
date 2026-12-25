@@ -27,7 +27,7 @@ final class InteropTests: CoreTestCase {
                                   ("t.tgz", ["-czf"])] {
             try run("tar", arguments + [path(name).path, "Tree"])
             let result = try extract(path(name))
-            XCTAssertEqual(try snapshot(result.folder), try snapshot(tree), name)
+            XCTAssertEqual(try snapshot(result.folder.appendingPathComponent("Tree")), try snapshot(tree), name)
         }
     }
 
@@ -37,7 +37,7 @@ final class InteropTests: CoreTestCase {
         try run("tar", ["--format=ustar", "-cf", path("u.tar").path, "-C", path("src").path,
                         String(repeating: "d", count: 90)])
         let result = try extract(path("u.tar"))
-        XCTAssertEqual(try Data(contentsOf: result.folder.appendingPathComponent(String(repeating: "f", count: 90))),
+        XCTAssertEqual(try Data(contentsOf: result.folder.appendingPathComponent(long)),
                        Data("deep".utf8))
 
         var block = TarWriter.block(name: "b256", mode: 0o644, size: 0, mtime: 0, flag: "0", link: "")
@@ -71,11 +71,11 @@ final class InteropTests: CoreTestCase {
         for (name, options) in [("deflate.zip", ["-r"]), ("stored.zip", ["-r", "-0"]), ("zip64.zip", ["-r", "-fz"])] {
             try run("zip", options + [path(name).path, "Tree"])
             let result = try extract(path(name))
-            XCTAssertEqual(try snapshot(result.folder), try snapshot(tree), name)
+            XCTAssertEqual(try snapshot(result.folder.appendingPathComponent("Tree")), try snapshot(tree), name)
         }
         // Streamed to a pipe: sizes live in data descriptors.
         try run("sh", ["-c", "zip -q -r - Tree | cat > piped.zip"])
-        XCTAssertEqual(try snapshot(extract(path("piped.zip")).folder), try snapshot(tree))
+        XCTAssertEqual(try snapshot(extract(path("piped.zip")).folder.appendingPathComponent("Tree")), try snapshot(tree))
     }
 
     func testReadsPythonZip() throws {
@@ -93,8 +93,8 @@ final class InteropTests: CoreTestCase {
                 f.write(b'64')
         """, [path("p.zip").path])
         let result = try extract(path("p.zip"))
-        XCTAssertEqual(result.folder.lastPathComponent, "top")
-        XCTAssertEqual(Set(try snapshot(result.folder).keys),
+        XCTAssertEqual(result.folder.lastPathComponent, "p")
+        XCTAssertEqual(Set(try snapshot(result.folder.appendingPathComponent("top")).keys),
                        ["stored.txt", "deflated.txt", "ünï 日本.txt", "empty", "nothing", "sixtyfour.txt"])
     }
 
@@ -127,7 +127,7 @@ final class InteropTests: CoreTestCase {
         var prefixed = Data("#!/bin/sh\nexit\n".utf8)
         prefixed += try Data(contentsOf: path("game.ipa"))
         try write("self.jar", prefixed)
-        XCTAssertEqual(try snapshot(extract(path("self.jar")).folder)["Info"], Data("i".utf8))
+        XCTAssertEqual(try snapshot(extract(path("self.jar")).folder)["app/Info"], Data("i".utf8))
     }
 
     func testPlainGzipAndXz() throws {

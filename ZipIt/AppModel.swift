@@ -86,22 +86,27 @@ final class AppModel {
         }
     }
 
-    func imported(_ result: Result<[URL], Error>, format: ArchiveFormat) {
-        switch result {
-        case .success(let urls):
-            guard !urls.isEmpty, !isBusy else { return }
-            if mode == .zip {
-                busyLabel = "Zipping…"
-                Task {
-                    await zip(urls, format: format, failedToLoad: 0)
-                    finishWork()
-                }
+    /// URLs from the file picker: copies in temp, removed when the job ends.
+    func imported(_ urls: [URL], mode: AppMode, format: ArchiveFormat) {
+        guard !isBusy else {
+            Workspace.discardCopies(urls)
+            return
+        }
+        busyLabel = mode == .zip ? "Zipping…" : "Unzipping…"
+        Task {
+            // Let the picker leave first, so a share sheet or a very fast
+            // failure alert is not presented on top of it and lost.
+            await settle()
+            if urls.isEmpty {
+                fail(mode == .zip ? "Could not zip that" : "Could not unzip that",
+                     "Nothing came back from Files.")
+                finishWork()
+            } else if mode == .zip {
+                await zip(urls, format: format, failedToLoad: 0)
+                Workspace.discardCopies(urls)
+                finishWork()
             } else {
                 unzip(urls)
-            }
-        case .failure(let error):
-            if (error as? CocoaError)?.code != .userCancelled {
-                fail(mode == .zip ? "Could not zip that" : "Could not unzip that", error.localizedDescription)
             }
         }
     }
@@ -188,6 +193,8 @@ final class AppModel {
                     discardInboxCopy(url)
                 }
             }
+            // Picker copies only: history files are not in temp.
+            Workspace.discardCopies(urls)
             if !folders.isEmpty {
                 var detail = "\(files) file\(files == 1 ? "" : "s") · \(FileInfo.formatted(bytes))"
                 if skipped > 0 { detail += " · \(skipped) skipped for safety" }

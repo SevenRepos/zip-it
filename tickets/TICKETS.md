@@ -34,3 +34,19 @@
   - [ ] Open in Zip It from Files; both quick actions, app closed and open
   - [ ] large video batch from Photos; VoiceOver; Reduce Motion; large text
 - Later: password archives, compression level, App Group, privacy manifest, icon review
+
+## Ticket: picker Open does nothing, Zip and Unzip (phone, v1.2)
+- Bug: files select fine in the picker, tapping Open does nothing.
+- Likely cause (not proven): .fileImporter opens in place, which fails
+  silently in a Feather re-signed app.
+- Fix (v1.2.1 build 4): copy-mode UIDocumentPickerViewController
+  (ZipIt/FilePicker.swift, removable seam). Empty result now shows an alert.
+- [ ] NOT built by Xcode, NOT phone verified
+  - [ ] Open works in Zip and Unzip mode, one file and several
+  - [ ] a folder can still be picked in Zip mode (copy mode may behave differently)
+  - [ ] share sheet appears after a very small zip
+
+## Ticket: unzip to a folder with the archive's name (owner, v1.2.1)
+- "Ascend-unsigned 2.ipa" gives "Ascend-unsigned 2/Payload/...". A single top
+  folder of the same name is used directly. App and share extension, all formats.
+- [x] Core tests (Linux)  [ ] phone check

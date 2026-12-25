@@ -8,11 +8,6 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var nameFocused: Bool
 
-    private var importTypes: [UTType] {
-        // one setting covers everything (Kai, 2026-12-24)
-        model.mode == .zip ? [.data, .item, .folder, .archive] : [.data, .item, .archive]
-    }
-
     private var screen: some View {
         @Bindable var model = model
         return ScrollView {
@@ -73,13 +68,16 @@ struct ContentView: View {
                     Button("Photos or Videos") { model.showPhotoPicker = true }
                     Button("Cancel", role: .cancel) {}
                 }
-                // One importer for both modes: two on one hierarchy conflict.
-                .fileImporter(
-                    isPresented: $model.showFileImporter,
-                    allowedContentTypes: importTypes,
-                    allowsMultipleSelection: true
-                ) { result in
-                    model.imported(result, format: format)
+                // One picker for both modes. Mode and format are fixed when it opens.
+                .sheet(isPresented: $model.showFileImporter) {
+                    let mode = model.mode
+                    let chosen = format
+                    // .item covers every file (Kai, 2026-12-24: pick everything).
+                    FilePicker(types: mode == .zip ? [.item, .folder] : [.item]) { urls in
+                        model.showFileImporter = false
+                        if let urls { model.imported(urls, mode: mode, format: chosen) }
+                    }
+                    .ignoresSafeArea()
                 }
                 .photosPicker(
                     isPresented: $model.showPhotoPicker,

@@ -1,301 +1,312 @@
-import SwiftUI
 import PhotosUI
+import SwiftUI
 import UniformTypeIdentifiers
-import UIKit
 
 struct ContentView: View {
-    @State private var showSourcePicker = false
-    @State private var showFileImporter = false
-    @State private var showPhotoPicker = false
-    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var model = AppModel()
+    @AppStorage("archiveFormat") private var format: ArchiveFormat = .zip
+    @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var nameFocused: Bool
 
-    @State private var isZipping = false
-    @State private var zipURL: URL?
-    @State private var zipItemCount = 0
-    @State private var activeSheet: ActiveSheet?
-    @State private var errorMessage: String?
-    @State private var history: [URL] = []
-    @State private var zipName: String = ""
-
-    enum ActiveSheet: Identifiable {
-        case share(URL)
-        case save(URL)
-
-        var id: String {
-            switch self {
-            case .share(let url): return "share-\(url.path)"
-            case .save(let url): return "save-\(url.path)"
-            }
-        }
+    private var importTypes: [UTType] {
+        // one setting covers everything (Kai, 2026-12-24)
+        model.mode == .zip ? [.data, .item, .folder, .archive] : [.data, .item, .archive]
     }
 
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 28) {
-                Spacer()
+    private var screen: some View {
+        @Bindable var model = model
+        return ScrollView {
+            VStack(spacing: 24) {
+                Picker("Mode", selection: $model.mode) {
+                    Text("Zip").tag(AppMode.zip)
+                    Text("Unzip").tag(AppMode.unzip)
+                }
+                .pickerStyle(.segmented)
+                .disabled(model.isBusy)
 
-                Image(systemName: "archivebox.fill")
-                    .font(.system(size: 72))
-                    .foregroundStyle(.tint)
-                    .symbolRenderingMode(.hierarchical)
+                hero
 
-                VStack(spacing: 8) {
-                    Text("Zip anything")
-                        .font(.largeTitle.bold())
-                    Text("Pick files, folders, photos or videos.\nOne tap zips them, then share it anywhere\nor save it to Files.")
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                if model.mode == .zip {
+                    formatMenu
                 }
 
-                if let zipURL {
-                    resultCard(zipURL)
+                if let result = model.result, result.mode == model.mode {
+                    resultCard(result)
                 }
 
-                Spacer()
-
-                Button {
-                    showSourcePicker = true
-                } label: {
-                    if isZipping {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text("Zipping…")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    } else {
-                        HStack(spacing: 10) {
-                            Image(systemName: "lock.fill")
-                            ScrambleLabel(text: zipURL == nil ? "PICK & ZIP" : "ZIP SOMETHING ELSE")
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                    }
-                }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-                .flexGlow()
-                .disabled(isZipping)
-
-                if !history.isEmpty {
+                if !model.history.isEmpty {
                     historyList
                 }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
-            .navigationTitle("Zip It")
-            .onAppear { history = ZipHistory.all() }
-            .confirmationDialog("What are you zipping?", isPresented: $showSourcePicker, titleVisibility: .visible) {
-                Button("Files or Folders") { showFileImporter = true }
-                Button("Photos or Videos") { showPhotoPicker = true }
-                Button("Cancel", role: .cancel) {}
-            }
-            .fileImporter(
-                isPresented: $showFileImporter,
-                allowedContentTypes: [.data, .item, .folder, .archive], // one setting covers everything (Kai, 2026-12-24)
-                allowsMultipleSelection: true
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    zip(urls)
-                case .failure(let error):
-                    errorMessage = error.localizedDescription
-                }
-            }
-            .photosPicker(
-                isPresented: $showPhotoPicker,
-                selection: $photoItems,
-                maxSelectionCount: 50,
-                matching: .any(of: [.images, .videos])
-            )
-            .onChange(of: photoItems) { _, items in
-                guard !items.isEmpty else { return }
-                Task { await zipPhotos(items) }
-            }
-            .sheet(item: $activeSheet) { sheet in
-                switch sheet {
-                case .share(let url):
-                    ActivityView(items: [url])
-                case .save(let url):
-                    DocumentExporter(url: url)
-                }
-            }
-            .alert("Could not zip that", isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            mainButton
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+        }
+        .navigationTitle("Zip It")
+        .onAppear { model.appeared() }
+        .onOpenURL { model.open($0) }
+        .onChange(of: QuickActions.shared.pending, initial: true) { _, pending in
+            guard let pending else { return }
+            QuickActions.shared.pending = nil
+            model.startPicker(pending)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.refresh() }
+        }
+        .onChange(of: nameFocused) { _, focused in
+            if !focused { model.commitRename() }
         }
     }
 
-    @ViewBuilder
-    private func resultCard(_ url: URL) -> some View {
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            screen
+                .confirmationDialog("What are you zipping?", isPresented: $model.showSourceDialog,
+                                    titleVisibility: .visible) {
+                    Button("Files or Folders") { model.showFileImporter = true }
+                    Button("Photos or Videos") { model.showPhotoPicker = true }
+                    Button("Cancel", role: .cancel) {}
+                }
+                // One importer for both modes: two on one hierarchy conflict.
+                .fileImporter(
+                    isPresented: $model.showFileImporter,
+                    allowedContentTypes: importTypes,
+                    allowsMultipleSelection: true
+                ) { result in
+                    model.imported(result, format: format)
+                }
+                .photosPicker(
+                    isPresented: $model.showPhotoPicker,
+                    selection: $model.photoItems,
+                    maxSelectionCount: 50,
+                    matching: .any(of: [.images, .videos]),
+                    preferredItemEncoding: .current
+                )
+                .onChange(of: model.photoItems) { _, items in
+                    if !items.isEmpty { model.zipPhotos(format: format) }
+                }
+                .sheet(item: $model.sheet) { request in
+                    SystemSheet(request: request) { model.sheet = nil }
+                }
+                .alert(
+                    model.problem?.title ?? "",
+                    isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })
+                ) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(model.problem?.message ?? "")
+                }
+        }
+    }
+
+    private var hero: some View {
         VStack(spacing: 16) {
+            Image(systemName: "archivebox.fill")
+                .font(.system(size: 72))
+                .foregroundStyle(.tint)
+                .symbolRenderingMode(.hierarchical)
+                .accessibilityHidden(true)
+
+            VStack(spacing: 8) {
+                Text(model.mode == .zip ? "Zip anything" : "Unzip anything")
+                    .font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(model.mode == .zip
+                     ? "Pick files, folders, photos or videos. One tap zips them, then share it anywhere or save it to Files."
+                     : "Pick zip, tar or Apple archives. One tap unzips them, then share the files or save them to Files.")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+        }
+        .padding(.top, 8)
+    }
+
+    private var formatMenu: some View {
+        VStack(spacing: 6) {
+            Menu {
+                Picker("Format", selection: $format) {
+                    ForEach(ArchiveFormat.available(inExtension: false)) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+            } label: {
+                Label("Format: \(format.title)", systemImage: "chevron.up.chevron.down")
+                    .frame(minHeight: 30)
+            }
+            .buttonStyle(.glass)
+            .tint(Color.primary)
+            .disabled(model.isBusy)
+
+            Text(format.detail)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var mainButton: some View {
+        let title = model.mode == .zip ? "PICK & ZIP" : "PICK & UNZIP"
+        let spoken = model.mode == .zip ? "Pick and zip" : "Pick and unzip"
+        return Button {
+            nameFocused = false
+            model.pick()
+        } label: {
+            HStack(spacing: 10) {
+                if let busy = model.busyLabel {
+                    ProgressView()
+                    Text(busy)
+                } else {
+                    Image(systemName: model.mode == .zip ? "doc.zipper" : "shippingbox")
+                        .accessibilityHidden(true)
+                    ScrambleLabel(text: title)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.glassProminent)
+        .controlSize(.large)
+        .flexGlow()
+        .disabled(model.isBusy)
+        .accessibilityLabel(model.busyLabel ?? spoken)
+    }
+
+    private func resultCard(_ result: AppModel.Outcome) -> some View {
+        @Bindable var model = model
+        return VStack(spacing: 16) {
             HStack(spacing: 12) {
-                Image(systemName: "doc.zipper")
+                Image(systemName: result.mode == .zip ? "doc.zipper" : "folder.fill")
                     .font(.title2)
                     .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    TextField("Name", text: $zipName)
-                        .font(.headline)
-                        .textFieldStyle(.plain)
-                        .autocorrectionDisabled()
-                        .onSubmit { applyRename() }
-                    Text("\(zipItemCount) item\(zipItemCount == 1 ? "" : "s") · \(Zipper.formattedSize(Zipper.fileSize(of: url)))")
+                    if result.urls.count == 1 {
+                        TextField("Name", text: $model.nameText)
+                            .font(.headline)
+                            .textFieldStyle(.plain)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .submitLabel(.done)
+                            .focused($nameFocused)
+                            .onSubmit { model.commitRename() }
+                            .accessibilityLabel("Name")
+                    } else {
+                        Text("\(result.urls.count) folders")
+                            .font(.headline)
+                    }
+                    Text(result.detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
+                    .accessibilityLabel("Finished")
             }
 
-            HStack(spacing: 12) {
-                Button {
-                    activeSheet = .share(url)
-                } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-
-                Button {
-                    activeSheet = .save(url)
-                } label: {
-                    Label("Save to Files", systemImage: "folder")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glass)
-                .controlSize(.large)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { resultButtons }
+                VStack(spacing: 12) { resultButtons }
             }
         }
         .padding(16)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24))
     }
 
+    @ViewBuilder
+    private var resultButtons: some View {
+        Button {
+            nameFocused = false
+            model.present(.share)
+        } label: {
+            Label("Share", systemImage: "square.and.arrow.up")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+
+        Button {
+            nameFocused = false
+            model.present(.save)
+        } label: {
+            Label("Save to Files", systemImage: "folder")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+    }
+
     private var historyList: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Recent zips")
+        LazyVStack(alignment: .leading, spacing: 10) {
+            Text("Recent")
                 .font(.headline)
-            ForEach(Array(history.prefix(5)), id: \.path) { item in
-                HStack(spacing: 12) {
-                    Image(systemName: "doc.zipper")
-                        .foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.lastPathComponent)
-                            .font(.subheadline.weight(.medium))
-                            .lineLimit(1)
-                        Text(Zipper.formattedSize(Zipper.fileSize(of: item)))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button {
-                        activeSheet = .share(item)
-                    } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    Button(role: .destructive) {
-                        ZipHistory.delete(item)
-                        history = ZipHistory.all()
-                        if zipURL == item { zipURL = nil }
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                }
-                .padding(12)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+                .accessibilityAddTraits(.isHeader)
+            ForEach(model.history.prefix(20)) { item in
+                historyRow(item)
+            }
+            if model.history.count > 20 {
+                Text("Older results are in the Files app under On My iPhone, Zip It.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
     }
 
-    private func applyRename() {
-        guard let zipURL else { return }
-        let renamed = ZipHistory.rename(zipURL, to: zipName)
-        self.zipURL = renamed
-        zipName = renamed.deletingPathExtension().lastPathComponent
-        history = ZipHistory.all()
-    }
-
-    private func zip(_ urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        isZipping = true
-        let name = archiveName(for: urls)
-        Task {
-            do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try Zipper.makeZip(from: urls, name: name)
-                }.value
-                let stored = ZipHistory.store(result)
-                zipURL = stored
-                zipName = stored.deletingPathExtension().lastPathComponent
-                history = ZipHistory.all()
-                zipItemCount = urls.count
-                isZipping = false
-                activeSheet = .share(stored)
-            } catch {
-                isZipping = false
-                errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func zipPhotos(_ items: [PhotosPickerItem]) async {
-        isZipping = true
-        var urls: [URL] = []
-        let fm = FileManager.default
-        let dir = fm.temporaryDirectory
-            .appendingPathComponent("ZipIt-Photos-\(UUID().uuidString)", isDirectory: true)
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-
-        for (index, item) in items.enumerated() {
-            if let data = try? await item.loadTransferable(type: Data.self) {
-                let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-                let url = dir.appendingPathComponent("photo-\(index + 1).\(ext)")
-                if (try? data.write(to: url)) != nil {
-                    urls.append(url)
+    private func historyRow(_ item: HistoryItem) -> some View {
+        HStack(spacing: 4) {
+            HStack(spacing: 12) {
+                Image(systemName: item.isFolder ? "folder.fill" : "doc.zipper")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.url.lastPathComponent)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(item.size.map { FileInfo.formatted($0) } ?? "Sizing…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
+            .accessibilityElement(children: .combine)
+
+            Spacer(minLength: 8)
+
+            if !item.isFolder {
+                rowButton("shippingbox", "Unzip \(item.url.lastPathComponent)") {
+                    model.unzipFromHistory(item)
+                }
+                .disabled(model.isBusy)
+            }
+            rowButton("square.and.arrow.up", "Share \(item.url.lastPathComponent)") {
+                model.share(item)
+            }
+            rowButton("trash", "Delete \(item.url.lastPathComponent)", role: .destructive) {
+                model.delete(item)
+            }
+            .disabled(model.isBusy)
         }
-        photoItems = []
-        isZipping = false
-        if urls.isEmpty {
-            errorMessage = "Those photos could not be loaded."
-        } else {
-            zip(urls)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func rowButton(_ symbol: String, _ label: String, role: ButtonRole? = nil,
+                           action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            Image(systemName: symbol)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.borderless)
+        .tint(role == .destructive ? Color.red : Color.primary)
+        .accessibilityLabel(label)
     }
-
-    private func archiveName(for urls: [URL]) -> String {
-        if urls.count == 1 {
-            let base = urls[0].deletingPathExtension().lastPathComponent
-            return base.isEmpty ? "Archive" : base
-        }
-        return "ZipIt-\(urls.count)-items"
-    }
-}
-
-struct ActivityView: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}
-
-struct DocumentExporter: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        UIDocumentPickerViewController(forExporting: [url], asCopy: true)
-    }
-
-    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
 }

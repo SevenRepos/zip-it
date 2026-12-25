@@ -1,64 +1,51 @@
 import Foundation
 
-/// Zip history: finished zips live in Documents/Zips so they survive
-/// relaunch and can be re-shared. Share-extension zips do not land here
-/// yet (no App Group — removable hack seam, see ShareViewController).
+/// One finished result: an archive in Documents/Zips or an unzipped folder
+/// in Documents/Unzipped.
+struct HistoryItem: Identifiable, Equatable {
+    let url: URL
+    let isFolder: Bool
+    let date: Date
+    var size: Int64?
+
+    var id: String { url.path }
+}
+
+/// Results live in Documents so they survive relaunch and show up in Files
+/// under On My iPhone. Share extension results do not land here (no App
+/// Group: removable hack seam, see ShareViewController).
 enum ZipHistory {
-    static var folder: URL {
+    static var archives: URL { folder("Zips") }
+    static var unzipped: URL { folder("Unzipped") }
+
+    private static func folder(_ name: String) -> URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let folder = docs.appendingPathComponent("Zips", isDirectory: true)
+        let folder = docs.appendingPathComponent(name, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
     }
 
-    static func store(_ zip: URL) -> URL {
-        var destination = folder.appendingPathComponent(zip.lastPathComponent)
-        var counter = 2
-        while FileManager.default.fileExists(atPath: destination.path) {
-            let base = zip.deletingPathExtension().lastPathComponent
-            destination = folder.appendingPathComponent("\(base)-\(counter).zip")
-            counter += 1
-        }
-        do {
-            try FileManager.default.moveItem(at: zip, to: destination)
-            return destination
-        } catch {
-            return zip
-        }
-    }
-
-    static func all() -> [URL] {
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: folder,
-            includingPropertiesForKeys: [.contentModificationDateKey]
-        )) ?? []
-        return files
-            .filter { $0.pathExtension.lowercased() == "zip" }
-            .sorted {
-                let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                return a > b
+    /// Newest first. Sizes are filled in later, off the main thread.
+    static func all() -> [HistoryItem] {
+        var items: [HistoryItem] = []
+        for directory in [archives, unzipped] {
+            let urls = (try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey],
+                options: .skipsHiddenFiles
+            )) ?? []
+            for url in urls {
+                let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey])
+                items.append(HistoryItem(url: url,
+                                         isFolder: values?.isDirectory ?? false,
+                                         date: values?.contentModificationDate ?? .distantPast,
+                                         size: nil))
             }
+        }
+        return items.sorted { $0.date > $1.date }
     }
 
     static func delete(_ url: URL) {
         try? FileManager.default.removeItem(at: url)
-    }
-
-    static func rename(_ url: URL, to newBaseName: String) -> URL {
-        let clean = newBaseName
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "/", with: "-")
-        guard !clean.isEmpty else { return url }
-        let destination = url.deletingLastPathComponent()
-            .appendingPathComponent("\(clean).zip")
-        guard destination != url,
-              !FileManager.default.fileExists(atPath: destination.path) else { return url }
-        do {
-            try FileManager.default.moveItem(at: url, to: destination)
-            return destination
-        } catch {
-            return url
-        }
     }
 }

@@ -1,26 +1,33 @@
 import SwiftUI
 
 /// Bank accent: amazing-button-component (EncryptButton) pattern rebuilt
-/// native — scramble-build label, gradient glow, traveling gradient border.
+/// native: scramble-build label, gradient glow, traveling gradient border.
 /// Touch-driven instead of hover, per house integration notes.
+/// Reduce Motion turns off the scramble and the traveling border.
 struct ScrambleLabel: View {
     let text: String
-    var active: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var display: String = ""
     @State private var runID = 0
 
     private let glyphs = Array("!@#$%^&*():{};|,.<>/?ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
 
     var body: some View {
-        Text(display.isEmpty ? text : display)
+        Text(display.isEmpty || reduceMotion ? text : display)
             .font(.headline.monospaced())
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .accessibilityLabel(text) // never read the scramble glyphs
             .onAppear { scramble() }
             .onChange(of: text) { _, _ in scramble() }
-            .onChange(of: active) { _, _ in scramble() }
     }
 
     private func scramble() {
         runID += 1
+        guard !reduceMotion else {
+            display = text
+            return
+        }
         let id = runID
         let target = Array(text)
         Task {
@@ -33,12 +40,13 @@ struct ScrambleLabel: View {
                 })
                 try? await Task.sleep(nanoseconds: 30_000_000)
             }
-            display = text
+            if id == runID { display = text }
         }
     }
 }
 
 struct FlexGlow: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var rotate = false
 
     func body(content: Content) -> some View {
@@ -50,18 +58,22 @@ struct FlexGlow: ViewModifier {
                     .blur(radius: 18)
                     .opacity(0.55)
                     .padding(2)
+                    .accessibilityHidden(true)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 28)
                     .strokeBorder(
                         AngularGradient(colors: [.cyan, .purple, .blue, .cyan],
                                         center: .center,
-                                        angle: .degrees(rotate ? 360 : 0)),
+                                        angle: .degrees(rotate && !reduceMotion ? 360 : 0)),
                         lineWidth: 1.5
                     )
                     .opacity(0.8)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             )
             .onAppear {
+                guard !reduceMotion else { return }
                 withAnimation(.linear(duration: 6).repeatForever(autoreverses: false)) {
                     rotate = true
                 }

@@ -35,17 +35,30 @@ for this app; hold it in everything you add.
 
 ## Architecture map
 
-- `ZipIt/ContentView.swift` — main screen, pickers, result card, history
-- `ZipIt/Zipper.swift` — zip engine: staging folder +
-  `NSFileCoordinator` `.forUploading` (iOS zips it; no third-party code).
-  Shared by app and extension.
-- `ZipIt/History.swift` — finished zips in `Documents/Zips`, rename/delete
-- `ZipIt/FlexButton.swift` — bank accent (scramble label, glow border)
-- `ZipItShare/ShareViewController.swift` — share extension
-- `project.yml` — XcodeGen spec (project is generated, never committed)
-- `codemagic.yaml` — Codemagic workflow `ios-ipa`: unsigned IPA for
+- `Shared/` core, compiled into app and extension, no UI (also built and
+  tested on Linux):
+  - `ArchiveFormat.swift` zip, tar.gz, tar.xz, tar, aar (no tar.xz in the
+    extension: xz encoder memory)
+  - `Zipper.swift` staging + pack. zip = `NSFileCoordinator` `.forUploading`
+  - `Unzipper.swift` detect by magic bytes, extract, result layout
+  - `ZipReader.swift`, `Tar.swift`, `Codecs.swift` (zlib gzip/deflate,
+    Compression xz), `AppleArchiveCodec.swift`
+  - `Extraction.swift` the only path from archive entries to disk (safety)
+  - `Naming.swift` names, collisions, rename; `FileSupport.swift` streaming
+    I/O, free space, temp sweep; `ArchiveError.swift` user messages
+- `SharedUI/` `FlexButton.swift` (bank accent), `SystemSheets.swift`
+- `ZipIt/` `ContentView.swift`, `AppModel.swift` (all main screen logic),
+  `History.swift` (`Documents/Zips`, `Documents/Unzipped`),
+  `PickedMedia.swift` (file based photo loading), `QuickActions.swift`
+- `ZipItShare/` `ShareViewController.swift` (host, App Group hack seam),
+  `ShareModel.swift`, `ShareRootView.swift`, `AttachmentLoader.swift`
+- `Tests/CoreTests/` Swift package for `Shared/` only, ignored by the iOS
+  build: `swift test --package-path Tests/CoreTests` (Linux needs
+  zlib1g-dev, liblzma-dev, zip, python3)
+- `project.yml` XcodeGen spec (project is generated, never committed)
+- `codemagic.yaml` workflow `ios-ipa`, manual only: unsigned IPA for
   Feather signing. Icon is generated in CI by `Tools/make-icon.swift`
-  (no binary in repo; sizes fixed with `sips` — NSImage renders at 2x,
+  (no binary in repo; sizes fixed with `sips`, NSImage renders at 2x,
   that bit us once, do not regress it)
 
 ## Tickets (live, in-repo)
@@ -54,28 +67,34 @@ for this app; hold it in everything you add.
 ticket board — Kai's order (2026-12-24) so you see work as it lands.
 Read them first, update them as you work, secrets never go in tickets.
 
-## Known seams and soft spots (audit these first)
+## Known seams and soft spots
 
-1. **Share extension has no App Group** (removable hack): extension zips
-   live in temp, never reach main-app history. App Store version needs
-   the group + shared container.
-2. Extension attachment loading takes `registeredTypeIdentifiers.first`
-   and `loadFileRepresentation` — untested against every source app
-   (Photos, Files, Safari downloads, voice memos). Harden it.
-3. Zip of a folder: staging copy + coordinator zip — verify the archive
-   structure opens clean in Files and on desktop, nested folders included.
-4. Large files: everything is copied to staging before zipping (2x disk).
-   Memory/disk behavior on a multi-GB video is unproven.
-5. Photos picker loads full `Data` into memory per item (50 max).
-   A 4K video batch could spike. Consider file-representation loading.
-6. No unzip, no password zips, no compression-level control — deferred
-   on purpose, but your call if you want them; password zip needs real
-   crypto (AES zip), not a toy.
-7. Error paths are one alert. Extension failure just cancels after 1.2s.
-8. Accessibility: Dynamic Type, VoiceOver labels on icon-only history
-   buttons, reduced-motion for the scramble/glow. Unaudited.
-9. App icon is generated gradient + zipper teeth. Judge it; replace if
-   it reads cheap on a home screen.
+Open:
+
+1. **Share extension has no App Group** (removable hack): extension results
+   live in temp, never reach main-app history. App Store version needs the
+   group + shared container.
+2. `AttachmentLoader` is untested against real source apps (Photos, Files,
+   Safari, voice memos). Needs the phone.
+3. ZIP creation and Apple Archive (both directions) use Apple APIs that do
+   not exist off device: untested. tar, tar.gz, tar.xz and all zip reading
+   are tested on Linux (tar.xz through a liblzma stand-in).
+4. App icon unchanged and not yet judged.
+5. Accessibility is implemented (labels, 44pt, Reduce Motion, announcements)
+   but not checked with VoiceOver or large Dynamic Type on a phone.
+6. No password protected archives (needs real AES crypto) and no
+   compression level control.
+7. Apple Archive extraction checks free space only up front.
+8. App Store day: privacy manifest for the disk space and file timestamp
+   "required reason" APIs.
+9. Apple Archive's extractor can create symlinks while extracting; they are
+   removed only afterwards. A hostile .aar that writes through such a link is
+   contained only by the app sandbox. Unverified.
+10. Codemagic icon steps still have `|| true`: a failed icon render would not
+   fail the build. Not removed without a CI log to prove it is safe.
+
+Closed in 1.2: folder double nesting, staging cleanup, photo memory spikes,
+silent photo load failures, unzip, one-alert error paths.
 
 ## Rules of engagement
 

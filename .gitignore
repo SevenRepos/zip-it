@@ -4,3 +4,7 @@ Payload/
 ZipIt.xcodeproj/
 ZipIt/Info.plist
 .scratch/
+# Core test build output
+Tests/CoreTests/.build/
+Tests/CoreTests/.swiftpm/
+ZipItShare/Info.plist

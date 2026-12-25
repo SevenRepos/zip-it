@@ -1,0 +1,5 @@
+module CLzma {
+    header "shim.h"
+    link "lzma"
+    export *
+}

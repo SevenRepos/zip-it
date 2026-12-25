@@ -18,3 +18,18 @@
 - Codemagic gate (Kai): build minutes are limited. Do NOT push (push
   triggers a build) or start Codemagic until the fix batch is adequate —
   batch this with Claude's audit changes / next feature set, one build.
+
+## v1.2 (written, NOT built by Xcode, NOT phone verified)
+- [x] Shared core: ZIP, TAR.GZ, TAR.XZ, TAR, Apple Archive; unzip with safety checks
+- [x] Zip | Unzip switch, format menu, history for both, quick actions, Open in Zip It
+- [x] Share extension accepts anything; zip or unzip; loader rewritten
+- [x] Picker types fix carried into the single importer
+- [x] Core tests on Linux (30 passing)
+- [ ] Codemagic build green (first real compile of all UI and Apple-only code)
+- Phone gate:
+  - [ ] picker selects ipa, dylib, deb, cs, zip, folder, photo, video
+  - [ ] each format: make it, unzip it, open the ZIP in Files and on desktop
+  - [ ] share to Zip It from Photos, Files, Safari (file and link), Voice Memos, Notes text
+  - [ ] Open in Zip It from Files; both quick actions, app closed and open
+  - [ ] large video batch from Photos; VoiceOver; Reduce Motion; large text
+- Later: password archives, compression level, App Group, privacy manifest, icon review

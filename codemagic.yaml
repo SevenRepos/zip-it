@@ -10,6 +10,7 @@ workflows:
     scripts:
       - name: Install XcodeGen and generate project
         script: |
+          set -euo pipefail
           brew install xcodegen
           swift Tools/make-icon.swift /tmp/AppIcon-raw.png || true
           ICONDIR=ZipIt/Assets.xcassets/AppIcon.appiconset
@@ -19,6 +20,7 @@ workflows:
           xcodegen generate
       - name: Build unsigned app
         script: |
+          set -euo pipefail
           xcodebuild \
             -project ZipIt.xcodeproj \
             -scheme ZipIt \
@@ -30,8 +32,10 @@ workflows:
             build
       - name: Package IPA for Feather
         script: |
+          set -euo pipefail
           APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
           echo "App: $APP_PATH"
+          test -d "$APP_PATH/PlugIns/ZipItShare.appex"
           rm -rf Payload ZipIt.ipa
           mkdir Payload
           cp -R "$APP_PATH" Payload/

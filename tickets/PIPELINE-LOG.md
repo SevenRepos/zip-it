@@ -4,3 +4,4 @@
 - Phase 1 SPEC: v2 = share extension, rename before share, zip history, real icon, flex button. Unzip/password deferred.
 - Phase 3 DESIGN gate: sources named above; one primary action per view; glass surfaces native.
 - 2026-12-24 v1.1 IPA delivered; Kai phone test found picker cannot select .ipa/.dylib/.cs. Ticket written, fix applied locally, push/build HELD per Kai: Codemagic minutes limited, batch until adequate.
+- 2026-12-25 v1.2 (build 3) written: Shared/ core, unzip, five formats, share extension UI. Core tests pass on Linux (30). Reviewed; first Xcode build still to run. Codemagic remains manual only.

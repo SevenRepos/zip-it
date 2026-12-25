@@ -93,7 +93,7 @@ struct ContentView: View {
             }
             .fileImporter(
                 isPresented: $showFileImporter,
-                allowedContentTypes: [.item, .folder],
+                allowedContentTypes: [.data, .item, .folder, .archive], // one setting covers everything (Kai, 2026-12-24)
                 allowsMultipleSelection: true
             ) { result in
                 switch result {

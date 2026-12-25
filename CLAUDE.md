@@ -48,6 +48,12 @@ for this app; hold it in everything you add.
   (no binary in repo; sizes fixed with `sips` — NSImage renders at 2x,
   that bit us once, do not regress it)
 
+## Tickets (live, in-repo)
+
+`tickets/TICKETS.md` and `tickets/PIPELINE-LOG.md` are the real-time
+ticket board — Kai's order (2026-12-24) so you see work as it lands.
+Read them first, update them as you work, secrets never go in tickets.
+
 ## Known seams and soft spots (audit these first)
 
 1. **Share extension has no App Group** (removable hack): extension zips

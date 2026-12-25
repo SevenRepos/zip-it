@@ -3,3 +3,4 @@ Payload/
 *.ipa
 ZipIt.xcodeproj/
 ZipIt/Info.plist
+.scratch/

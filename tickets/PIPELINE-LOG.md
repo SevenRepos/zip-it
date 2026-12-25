@@ -1,0 +1,6 @@
+# Zip It v2 pipeline log
+- 2026-12-24 Phase 0 GRILL: personal utility now, App Store eventually (Kai). Hacky allowed, every hack behind a removable seam (Kai). Accent level: bank cool shit, make it flex (Kai). Headline feature: share extension (Astro rec, unvetoed).
+- Design sourcing: base Apple iOS 27 kit via SwiftUI system components; accents from bank: amazing-button-component (EncryptButton scramble+glow) for main button, animated-file-upload state choreography for result card; icons SF Symbols.
+- Phase 1 SPEC: v2 = share extension, rename before share, zip history, real icon, flex button. Unzip/password deferred.
+- Phase 3 DESIGN gate: sources named above; one primary action per view; glass surfaces native.
+- 2026-12-24 v1.1 IPA delivered; Kai phone test found picker cannot select .ipa/.dylib/.cs. Ticket written, fix applied locally, push/build HELD per Kai: Codemagic minutes limited, batch until adequate.

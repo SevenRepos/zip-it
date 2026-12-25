@@ -5,12 +5,8 @@ workflows:
     max_build_duration: 30
     environment:
       xcode: latest
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: main
-          include: true
+    # Manual builds only: Codemagic minutes are limited (Kai, 2026-12-24).
+    # Pushes land tickets/fixes for Claude in real time without burning a build.
     scripts:
       - name: Install XcodeGen and generate project
         script: |
